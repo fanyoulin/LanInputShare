@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -47,6 +48,7 @@ class FakeLocal:
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 输入助手")
 async def test_client_helper_lifecycle_has_no_duplicate_threads(
     tmp_path: Path,
     monkeypatch,
@@ -146,6 +148,7 @@ async def test_client_sends_input_capability_only_on_state_change(tmp_path: Path
     ]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 输入助手")
 def test_default_helper_bridge_can_observe_install_without_app_restart(
     tmp_path: Path,
     monkeypatch,

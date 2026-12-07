@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ctypes
 import faulthandler
 import hashlib
 import importlib
@@ -14,12 +15,8 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future
 from contextlib import suppress
 from dataclasses import asdict, replace
-<<<<<<< HEAD
-from typing import TYPE_CHECKING, Protocol
-=======
 from pathlib import Path
-from typing import Protocol
->>>>>>> bf78ad01079c729b515ba8e1228a66df024f61f2
+from typing import TYPE_CHECKING, Protocol
 
 from lan_input_share import __version__
 from lan_input_share.config.models import AppConfig, ConfigError
@@ -36,10 +33,12 @@ from lan_input_share.transfer.preflight import PasteDecision
 from lan_input_share.transfer.status import FileTransferStatus
 from lan_input_share.ui.close_behavior import CloseChoice, ClosePreference
 from lan_input_share.windows.dpi import enable_per_monitor_v2
-from lan_input_share.windows.input_helper_install import (
-    INPUT_HELPER_EXE_NAME,
-    InputHelperManager,
-)
+
+if TYPE_CHECKING or sys.platform == "win32":
+    from lan_input_share.windows.input_helper_install import (
+        INPUT_HELPER_EXE_NAME,
+        InputHelperManager,
+    )
 from lan_input_share.windows.privilege import (
     is_elevated,
     request_helper_install,
@@ -204,18 +203,9 @@ class _ConfiguredRuntime:
             raise TimeoutError("启动后台运行时超时")
         self._service: NetworkRoleService | None = None
         self._pairing_callback: Callable[[PairingRequest], Future[bool]] | None = None
-<<<<<<< HEAD
         self._slot_status_callback: Callable[[ScreenPosition, str, str], None] | None = None
         self._transfer_status_callback: Callable[[FileTransferStatus], None] | None = None
-=======
-        self._slot_status_callback: (
-            Callable[[ScreenPosition, str, str], None] | None
-        ) = None
-        self._transfer_status_callback: (
-            Callable[[FileTransferStatus], None] | None
-        ) = None
         self._helper_status_callback: Callable[[HelperStatus], None] | None = None
->>>>>>> bf78ad01079c729b515ba8e1228a66df024f61f2
         self._overwrite_callback: (
             Callable[[OverwritePromptRequest], Future[PasteDecision]] | None
         ) = None
@@ -433,6 +423,9 @@ def _current_executable() -> Path:
 
 
 def _run_input_helper_maintenance(arguments: argparse.Namespace) -> int:
+    if sys.platform != "win32":
+        print("增强控制助手仅支持 Windows", file=sys.stderr)
+        return 2
     main_exe = _current_executable()
     helper_source = main_exe.with_name(INPUT_HELPER_EXE_NAME)
     manager = InputHelperManager()

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import lan_input_share.app as app
 from lan_input_share.elevated.models import HelperState
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows 输入助手")
 
 
 class FakeManager:

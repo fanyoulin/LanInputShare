@@ -114,6 +114,7 @@ from lan_input_share.transfer.windows_destination import (
     ResolvedDestination,
 )
 from lan_input_share.transfer.wire import manifest_from_payload, manifest_to_payload
+
 if TYPE_CHECKING or sys.platform == "win32":
     from lan_input_share.elevated.client import HelperInputBridge
     from lan_input_share.input.routed_injector import (
