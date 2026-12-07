@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import struct
 import sys
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from contextlib import suppress
 from ctypes import wintypes
 from pathlib import Path
 from typing import Protocol, TypeVar
@@ -28,6 +28,7 @@ _T = TypeVar("_T")
 _WM_CLIPBOARDUPDATE = 0x031D
 _GHND = 0x0042
 _CF_DIBV5 = 17
+_LOGGER = logging.getLogger("lan_input_share.clipboard")
 
 
 class ClipboardBusyError(RuntimeError):
@@ -252,6 +253,10 @@ class Win32ClipboardWatcher:
         self._startup_error: BaseException | None = None
         self._callback: Callable[[], None] | None = None
 
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
     def start(self, callback: Callable[[], None]) -> None:
         if self._thread is not None:
             raise RuntimeError("剪贴板监听器已经启动")
@@ -275,7 +280,7 @@ class Win32ClipboardWatcher:
         thread = self._thread
         if thread is None:
             return
-        if self._window_handle:
+        if thread.is_alive() and self._window_handle:
             win32gui.PostMessage(self._window_handle, win32con.WM_CLOSE, 0, 0)
         thread.join(timeout=3)
         self._thread = None
@@ -340,8 +345,10 @@ class Win32ClipboardWatcher:
                 if message == _WM_CLIPBOARDUPDATE:
                     callback = self._callback
                     if callback is not None:
-                        with suppress(Exception):
+                        try:
                             callback()
+                        except Exception:
+                            _LOGGER.exception("clipboard update callback failed")
                     return 0
                 if message == win32con.WM_CLOSE:
                     win32gui.DestroyWindow(handle)
@@ -380,6 +387,7 @@ class Win32ClipboardWatcher:
         except BaseException as exc:
             self._startup_error = exc
             self._ready.set()
+            _LOGGER.exception("clipboard listener exited unexpectedly")
 
 
 def _is_clipboard_not_open(error: BaseException) -> bool:

@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from lan_input_share.clipboard.coordinator import ClipboardCoordinator
 from lan_input_share.clipboard.models import (
@@ -36,10 +36,6 @@ from lan_input_share.core.models import (
     ScreenInfo,
     ScreenPosition,
 )
-<<<<<<< HEAD
-from lan_input_share.input.events import KeyEvent
-=======
-from lan_input_share.elevated.client import HelperInputBridge
 from lan_input_share.elevated.models import (
     HELPER_PROTOCOL_VERSION,
     ApprovedClient,
@@ -47,14 +43,6 @@ from lan_input_share.elevated.models import (
     HelperStatus,
 )
 from lan_input_share.input.events import InputEvent, KeyEvent
-from lan_input_share.input.routed_injector import (
-    RoutedInputInjector,
-    StaticHelperInput,
-)
-from lan_input_share.input.win32_cursor import Win32CursorController
-from lan_input_share.input.win32_hook import Win32InputHook
-from lan_input_share.input.win32_injector import Win32InputInjector
->>>>>>> bf78ad01079c729b515ba8e1228a66df024f61f2
 from lan_input_share.logging_setup import sanitize_transfer_error
 from lan_input_share.network.adapters import list_adapters, selected_ipv4
 from lan_input_share.network.backoff import ExponentialBackoff
@@ -93,7 +81,7 @@ from lan_input_share.protocol.messages import (
 )
 from lan_input_share.routing.controller import RoutingController
 from lan_input_share.routing.layout import CrossLayout
-from lan_input_share.runtime.client import ClientRuntime
+from lan_input_share.runtime.client import ClientRuntime, InputInjector
 from lan_input_share.runtime.controller import ControllerRuntime
 from lan_input_share.security.identity import DeviceIdentity, PeerHello
 from lan_input_share.security.pairing import (
@@ -126,11 +114,18 @@ from lan_input_share.transfer.windows_destination import (
     ResolvedDestination,
 )
 from lan_input_share.transfer.wire import manifest_from_payload, manifest_to_payload
-from lan_input_share.windows.input_helper_install import (
-    INPUT_HELPER_EXE_NAME,
-    InputHelperManager,
-)
-from lan_input_share.windows.process_identity import inspect_process_identity
+if TYPE_CHECKING or sys.platform == "win32":
+    from lan_input_share.elevated.client import HelperInputBridge
+    from lan_input_share.input.routed_injector import (
+        RoutedInputInjector,
+        StaticHelperInput,
+    )
+    from lan_input_share.input.win32_injector import Win32InputInjector
+    from lan_input_share.windows.input_helper_install import (
+        INPUT_HELPER_EXE_NAME,
+        InputHelperManager,
+    )
+    from lan_input_share.windows.process_identity import inspect_process_identity
 
 _LOGGER = logging.getLogger("lan_input_share.runtime")
 
@@ -367,7 +362,7 @@ class NetworkRoleService:
         self._client_runtime: ClientRuntime | None = None
         self._client_session: ControlSession | None = None
         self._helper_input: ManagedHelperInput | None = None
-        self._client_injector: RoutedInputInjector | None = None
+        self._client_injector: InputInjector | None = None
         self._latest_helper_status: HelperStatus | None = None
         self._last_sent_capability: str | None = None
         self._controller_sessions: dict[PeerTarget, ControlSession] = {}
@@ -411,15 +406,11 @@ class NetworkRoleService:
         ensure_permissions(self._config.role)
         self._stop.clear()
         self._loop = asyncio.get_running_loop()
-<<<<<<< HEAD
-        self._identity = DeviceIdentity.load_or_create(self._paths, self._config.device_name)
-=======
         if self._config.role is DeviceRole.CLIENT:
             self._ensure_client_input()
         self._identity = DeviceIdentity.load_or_create(
             self._paths, self._config.device_name
         )
->>>>>>> bf78ad01079c729b515ba8e1228a66df024f61f2
         self._pairing = PairingCoordinator(self._identity, self._trust_store)
         self._local_device = DeviceInfo(
             self._identity.device_id,
@@ -434,6 +425,8 @@ class NetworkRoleService:
         )
         self._clipboard = create_clipboard()
         self._clipboard.start(self._clipboard_changed_from_windows)
+        if sys.platform == "win32":
+            self._tasks.append(asyncio.create_task(self._watch_clipboard_listener()))
         self._paths.staging_dir.mkdir(parents=True, exist_ok=True)
         try:
             marker = self._clipboard.read_marker()
@@ -761,11 +754,7 @@ class NetworkRoleService:
         assert self._client_injector is not None
         runtime = ClientRuntime(
             session,
-<<<<<<< HEAD
-            create_injector(),
-=======
             self._client_injector,
->>>>>>> bf78ad01079c729b515ba8e1228a66df024f61f2
             message_handler=self._client_message,
         )
         self._client_runtime = runtime
@@ -778,6 +767,11 @@ class NetworkRoleService:
         self._tasks.append(asyncio.create_task(self._watch_client_session(session)))
 
     def _ensure_client_input(self) -> None:
+        if self._client_injector is not None:
+            return
+        if sys.platform != "win32":
+            self._client_injector = create_injector()
+            return
         if self._helper_input is not None:
             return
         helper = self._helper_factory()
@@ -946,6 +940,26 @@ class NetworkRoleService:
                 lambda: asyncio.create_task(self._handle_local_files(file_paths))
             )
             return
+        try:
+            text = self._clipboard.read_unicode_text()
+        except ClipboardBusyError:
+            return
+        if text:
+            self._file_offer = None
+            self._completed_file_targets.clear()
+            item = _item_from_marker(marker, text)
+            if item is None:
+                self._clipboard_sequence += 1
+                item = ClipboardItem.text(
+                    self._identity.device_id,
+                    self._clipboard_sequence,
+                    text,
+                    generation=self._clipboard_generation,
+                )
+            loop.call_soon_threadsafe(
+                lambda: asyncio.create_task(self._handle_local_clipboard(item))
+            )
+            return
         image_reader = getattr(self._clipboard, "read_image", None)
         try:
             image = image_reader() if callable(image_reader) else None
@@ -965,22 +979,18 @@ class NetworkRoleService:
                 lambda: asyncio.create_task(self._handle_local_clipboard(image_item))
             )
             return
-        try:
-            text = self._clipboard.read_unicode_text()
-        except ClipboardBusyError:
-            return
-        self._file_offer = None
-        self._completed_file_targets.clear()
-        item = _item_from_marker(marker, text)
-        if item is None:
-            self._clipboard_sequence += 1
-            item = ClipboardItem.text(
-                self._identity.device_id,
-                self._clipboard_sequence,
-                text,
-                generation=self._clipboard_generation,
-            )
-        loop.call_soon_threadsafe(lambda: asyncio.create_task(self._handle_local_clipboard(item)))
+    async def _watch_clipboard_listener(self) -> None:
+        while not self._stop.is_set():
+            await asyncio.sleep(5)
+            clipboard = self._clipboard
+            if clipboard is None or getattr(clipboard, "is_running", True):
+                continue
+            _LOGGER.warning("clipboard listener stopped unexpectedly; restarting")
+            try:
+                clipboard.stop()
+                clipboard.start(self._clipboard_changed_from_windows)
+            except Exception:
+                _LOGGER.exception("clipboard listener restart failed")
 
     async def _handle_local_clipboard(self, item: ClipboardItem) -> None:
         coordinator = self._clipboard_coordinator

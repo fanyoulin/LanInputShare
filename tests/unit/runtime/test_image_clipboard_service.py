@@ -53,7 +53,12 @@ class SourceClipboard:
         return self.image
 
     def read_unicode_text(self) -> str:
-        raise AssertionError("截图存在时不应退化为文字剪贴板")
+        return ""
+
+
+class MixedClipboard(SourceClipboard):
+    def read_unicode_text(self) -> str:
+        return "第一列\t第二列\r\n值一\t值二"
 
 
 class TargetClipboard:
@@ -74,6 +79,32 @@ def make_paths(root: Path) -> AppPaths:
         root / "identity",
         root / "staging",
     )
+
+
+@pytest.mark.asyncio
+async def test_wps_table_prefers_cells_over_bitmap_preview(tmp_path: Path) -> None:
+    source = NetworkRoleService(
+        AppConfig.default(device_name="Client", role=DeviceRole.CLIENT),
+        make_paths(tmp_path),
+    )
+    source._loop = asyncio.get_running_loop()
+    source._identity = SimpleNamespace(device_id="client")  # type: ignore[assignment]
+    source._clipboard = MixedClipboard(ImageFixture("dib", b"bitmap preview"))  # type: ignore[assignment]
+    source._clipboard_coordinator = ClipboardCoordinator("client", forward_remote=False)
+    outbound = FakeSession("controller", DeviceRole.CONTROLLER)
+    source._client_session = outbound  # type: ignore[assignment]
+
+    source._clipboard_changed_from_windows()
+    for _ in range(100):
+        if outbound.sent:
+            break
+        await asyncio.sleep(0.01)
+
+    assert len(outbound.sent) == 1
+    message = outbound.sent[0]
+    assert isinstance(message, ClipboardMessage)
+    assert message.payload["kind"] == "text"
+    assert message.payload["payload"] == "第一列\t第二列\r\n值一\t值二"
 
 
 @pytest.mark.asyncio
