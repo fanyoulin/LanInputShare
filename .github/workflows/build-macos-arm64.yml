@@ -1,0 +1,51 @@
+name: Build Apple Silicon application
+
+on:
+  push:
+    branches:
+      - codex/package-macos-arm64
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      PYTHON: python
+      PYTHONUNBUFFERED: "1"
+      QT_QPA_PLATFORM: offscreen
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: arm64
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Build and check standalone application
+        run: |
+          test "$(uname -m)" = arm64
+          bash scripts/build-macos.sh
+      - name: Validate application bundle
+        run: |
+          codesign --verify --deep --strict dist/LanInputShare.app
+          file dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          mv dist/LanInputShare-macos.zip dist/LanInputShare-macos-arm64.zip
+          shasum -a 256 dist/LanInputShare-macos-arm64.zip > dist/LanInputShare-macos-arm64.sha256
+          printf 'Commit: %s\nArchitecture: arm64\nProtocol: 3\n' "$(git rev-parse HEAD)" > dist/BUILD-INFO.txt
+      - name: Upload ready-to-run application
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanInputShare-macos-arm64
+          path: |
+            dist/LanInputShare-macos-arm64.zip
+            dist/LanInputShare-macos-arm64.sha256
+            dist/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
