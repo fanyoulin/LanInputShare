@@ -21,6 +21,7 @@ exe = EXE(
     upx=False,
     console=False,
     argv_emulation=False,
+    target_arch=os.environ.get("MACOS_TARGET_ARCH") or None,
     codesign_identity=os.environ.get("MACOS_CODESIGN_IDENTITY") or None,
     entitlements_file=None,
 )

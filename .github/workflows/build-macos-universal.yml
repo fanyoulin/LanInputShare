@@ -1,0 +1,55 @@
+name: Build universal macOS application
+
+on:
+  push:
+    branches:
+      - codex/package-macos-universal
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    env:
+      PYTHON: python
+      PYTHONUNBUFFERED: "1"
+      QT_QPA_PLATFORM: offscreen
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      MACOS_TARGET_ARCH: universal2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Prepare universal Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -e '.[dev]' delocate
+          .venv/bin/python scripts/prepare-macos-universal.py
+      - name: Build and check standalone application
+        run: bash scripts/build-macos.sh
+      - name: Validate universal application bundle
+        run: |
+          lipo -verify_arch arm64 x86_64 dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          codesign --verify --deep --strict dist/LanInputShare.app
+          file dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          mv dist/LanInputShare-macos.zip dist/LanInputShare-macos-universal.zip
+          shasum -a 256 dist/LanInputShare-macos-universal.zip > dist/LanInputShare-macos-universal.sha256
+          printf 'Commit: %s\nArchitecture: universal2 (arm64 + x86_64)\nProtocol: 3\n' "$(git rev-parse HEAD)" > dist/BUILD-INFO.txt
+      - name: Upload ready-to-run application
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanInputShare-macos-universal
+          path: |
+            dist/LanInputShare-macos-universal.zip
+            dist/LanInputShare-macos-universal.sha256
+            dist/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
