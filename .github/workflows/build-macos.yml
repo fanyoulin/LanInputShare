@@ -1,0 +1,61 @@
+name: Build macOS application
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/build-macos-package
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    env:
+      PYTHON: python
+      PYTHONUNBUFFERED: "1"
+      QT_QPA_PLATFORM: offscreen
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and check standalone application
+        run: bash scripts/build-macos.sh
+      - name: Validate application bundle
+        run: |
+          test -f dist/LanInputShare.app/Contents/Info.plist
+          test -x dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          codesign --verify --deep --strict dist/LanInputShare.app
+          file dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          mv dist/LanInputShare-macos.zip dist/LanInputShare-macos-${{ matrix.arch }}.zip
+          shasum -a 256 dist/LanInputShare-macos-${{ matrix.arch }}.zip > dist/LanInputShare-macos-${{ matrix.arch }}.sha256
+          printf 'Commit: %s\nArchitecture: %s\nProtocol: 3\n' "$(git rev-parse HEAD)" "${{ matrix.arch }}" > dist/BUILD-INFO.txt
+      - name: Upload ready-to-run application
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanInputShare-macos-${{ matrix.arch }}
+          path: |
+            dist/LanInputShare-macos-${{ matrix.arch }}.zip
+            dist/LanInputShare-macos-${{ matrix.arch }}.sha256
+            dist/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
