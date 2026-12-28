@@ -24,12 +24,12 @@ jobs:
 
           base = "https://api.github.com/repos/fanyoulin/LanInputShare/actions/runs/"
           headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"}
-          for run_id in (52277569953, 52278420504, 52279167217, 52280297386):
+          for run_id in (52280297386,):
               with urllib.request.urlopen(urllib.request.Request(base + str(run_id), headers=headers)) as response:
                   run = json.load(response)
               if run["status"] == "completed":
                   print(f"Run {run_id} already completed")
                   continue
-              request = urllib.request.Request(base + str(run_id) + "/cancel", data=b"{}", headers=headers, method="POST")
+              request = urllib.request.Request(base + str(run_id) + "/force-cancel", data=b"{}", headers=headers, method="POST")
               with urllib.request.urlopen(request) as response:
                   print(f"Cancelled stalled packaging run {run_id}: {response.status}")
