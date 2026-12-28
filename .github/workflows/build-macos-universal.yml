@@ -37,7 +37,7 @@ jobs:
         run: bash scripts/build-macos.sh
       - name: Validate universal application bundle
         run: |
-          lipo -verify_arch arm64 x86_64 dist/LanInputShare.app/Contents/MacOS/LanInputShare
+          lipo dist/LanInputShare.app/Contents/MacOS/LanInputShare -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/LanInputShare.app
           file dist/LanInputShare.app/Contents/MacOS/LanInputShare
           mv dist/LanInputShare-macos.zip dist/LanInputShare-macos-universal.zip

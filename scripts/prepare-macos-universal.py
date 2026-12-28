@@ -16,7 +16,7 @@ def main() -> None:
     if sys.platform != "darwin":
         raise SystemExit("Prepare universal dependencies on macOS.")
     executable = Path(sys.executable).resolve()
-    run("lipo", "-verify_arch", "x86_64", "arm64", str(executable))
+    run("lipo", str(executable), "-verify_arch", "x86_64", "arm64")
     root = Path(__file__).resolve().parents[1]
     wheel_root = root / "build" / "universal-wheels"
     merged_directory = wheel_root / "merged"
