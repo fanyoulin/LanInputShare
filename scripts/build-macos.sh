@@ -14,6 +14,7 @@ task_python="${PYTHON:-python3.13}"
 .venv/bin/python -m pytest -q \
     --ignore=tests/integration/test_elevated_input_helper_windows.py \
     --ignore=tests/integration/test_elevated_pipe_windows.py \
+    --ignore=tests/unit/elevated/test_authorization.py \
     --ignore=tests/unit/elevated/test_client.py \
     --ignore=tests/unit/elevated/test_helper_main.py \
     --ignore=tests/unit/elevated/test_pipe_transport.py \

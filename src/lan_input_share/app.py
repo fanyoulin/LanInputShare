@@ -466,7 +466,7 @@ def _run_input_helper_maintenance(arguments: argparse.Namespace) -> int:
 def _show_helper_maintenance_error(title: str, error: Exception) -> None:
     message = f"{title}，请返回主程序后重试。\n\n{error}"
     print(message, file=sys.stderr)
-    if getattr(sys, "frozen", False):
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
         ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
 
 
